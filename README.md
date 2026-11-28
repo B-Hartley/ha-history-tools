@@ -2,7 +2,17 @@
 
 Read-only Home Assistant Recorder history via the **built-in Assist / MCP Server**.
 
-## Installation (Home Assistant 2026.10 preview)
+## Installation via Home Assistant Marketplace (2026.11+)
+
+1. Open **Settings → Marketplace** and choose **Add from link**.
+2. Enter `https://github.com/B-Hartley/ha-history-tools` and connect GitHub if prompted.
+3. Choose **Integration** if asked, then install **HA History Tools**.
+4. Add `ha_history_tools:` to `configuration.yaml` (or use the opt-in diagnostics configuration below).
+5. Check configuration, restart Home Assistant and refresh/reconnect your MCP client.
+
+Future updates are offered under **Settings → Updates**. This is a custom repository, not a listing in the public Marketplace catalog. Until a GitHub release is published, the Marketplace installs the latest default-branch commit.
+
+## Manual installation (Home Assistant 2026.10+)
 
 1. Copy `custom_components/ha_history_tools` into Home Assistant's `/config/custom_components/`.
 2. Add the following to your **configuration.yaml**:
@@ -33,14 +43,14 @@ The tools use the **live Assist exposure list** associated with the actual reque
 
 ## First test sequence
 
-1. Ask: "Has Sophie's bedroom door opened in the last hour?" Expect an event history from `binary_sensor.sophies_bedroom_door`.
+1. Ask whether an exposed test door opened in the last hour. Expect its entity history.
 2. Ask: "What activity has there been in the house during the last two hours?"
 3. Ask for a deliberately *unexposed* entity's history; it must be denied.
 4. Temporarily unexpose a test entity in Home Assistant Assist settings. Check that its history is denied on the next request, then restore exposure.
 
 ## Status
 
-This is a first-test build, **not yet validated on a live HA 2026.10 instance**. If it fails to load or tools are absent, open an issue or share the Home Assistant logs. Do not use as a security enforcement mechanism until the unexposed-entity and revocation tests pass.
+The history tools have been used on a live installation; the new diagnostics still require live validation. If it fails to load or tools are absent, open an issue or share the Home Assistant logs. Do not use as a security enforcement mechanism until the unexposed-entity and revocation tests pass.
 
 Logbook and statistics tools are not included in this first build.
 
@@ -71,12 +81,8 @@ In `configuration.yaml`, replace the empty `ha_history_tools:` entry with, for e
 ```yaml
 ha_history_tools:
   diagnostic_entities:
-    - automation.hottub_schedule_for_tomorrow
-    - automation.hottub_change_target
-    - automation.hottub_turn_on_scheduled_when_time_changed
-    - automation.hottub_schedule_for_now_by_temp_change
-    - script.schedule_hot_tub
-    - script.schedule_hottub_now
+    - automation.example_scheduler
+    - script.example_script
 ```
 
 Add exact automation/script entity IDs as needed; no wildcards. An empty or
@@ -86,7 +92,7 @@ refresh/reconnect the MCP connection using an administrator account. Diagnostic
 approval is independent of normal Assist exposure so that read-only inspection
 does not require exposing an automation as an executable Assist device.
 
-- `ha_history_tools__get_automation_yaml`: `{"entity_id":"automation.hottub_schedule_for_tomorrow"}`.
+- `ha_history_tools__get_automation_yaml`: `{"entity_id":"automation.example_scheduler"}`.
   Returns the loaded raw configuration rendered as YAML, not exact source-file formatting/comments.
 - `ha_history_tools__list_automation_traces`: same entity ID, optional `limit` (1–20).
   Returns retained run IDs and timestamps, newest first.
