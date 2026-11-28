@@ -1,0 +1,19 @@
+{
+  "domain": "ha_history_tools",
+  "name": "HA History Tools",
+  "version": "0.2.0",
+  "documentation": "https://github.com/B-Hartley/ha-history-tools",
+  "issue_tracker": "https://github.com/B-Hartley/ha-history-tools/issues",
+  "codeowners": [
+    "@B-Hartley"
+  ],
+  "dependencies": [
+    "recorder",
+    "conversation",
+    "automation",
+    "script",
+    "trace"
+  ],
+  "integration_type": "helper",
+  "iot_class": "local_push"
+}
