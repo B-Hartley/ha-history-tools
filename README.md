@@ -57,3 +57,57 @@ Call `ha_history_tools__get_home_context` with `{}` as the first call when you w
 The companion `ha_history_tools__get_entity_details` tool accepts `{"entity_ids":["sensor.home_start_here","sensor.home_live_summary"]}` to inspect specific exposed entities and all attributes within size limits.
 
 Neither tool writes to Home Assistant. Both use live exposure checks. The one-call overview is a **current-state snapshot**, not a replacement for `GetEntityHistory`, `GetRecentActivity` or the separate Frigate camera connector. This build still needs a live installation check following restart.
+
+
+## Automation and script diagnostics (0.2.0)
+
+These additional read-only MCP tools are opt-in and require an active Home Assistant
+administrator account. They use the loaded configuration and the same retained
+trace data as the Home Assistant automation editor (not an arbitrary file reader).
+The existing history tools retain their normal Assist exposure checks.
+
+In `configuration.yaml`, replace the empty `ha_history_tools:` entry with, for example:
+
+```yaml
+ha_history_tools:
+  diagnostic_entities:
+    - automation.hottub_schedule_for_tomorrow
+    - automation.hottub_change_target
+    - automation.hottub_turn_on_scheduled_when_time_changed
+    - automation.hottub_schedule_for_now_by_temp_change
+    - script.schedule_hot_tub
+    - script.schedule_hottub_now
+```
+
+Add exact automation/script entity IDs as needed; no wildcards. An empty or
+absent list denies all diagnostics. Changes to this local list require a restart.
+Copy the complete updated integration folder, check configuration, restart and
+refresh/reconnect the MCP connection using an administrator account. Diagnostic
+approval is independent of normal Assist exposure so that read-only inspection
+does not require exposing an automation as an executable Assist device.
+
+- `ha_history_tools__get_automation_yaml`: `{"entity_id":"automation.hottub_schedule_for_tomorrow"}`.
+  Returns the loaded raw configuration rendered as YAML, not exact source-file formatting/comments.
+- `ha_history_tools__list_automation_traces`: same entity ID, optional `limit` (1–20).
+  Returns retained run IDs and timestamps, newest first.
+- `ha_history_tools__get_automation_trace`: same entity ID, optional `run_id` (latest by default).
+  Returns execution details as JSON text. Follow `next_offset` for long results;
+  specify the returned run ID for subsequent pages.
+
+Trace retention is controlled by HA (for example `trace: {stored_traces: 20}`
+on an automation). Traces are not created retroactively and automation trace
+storage needs a stable automation ID. Some traces may be unavailable after
+restart. The integration does not change retention or trigger/modify automations.
+
+**Security:** only approve entities whose configuration and trace contents you
+are comfortable sharing with your MCP client. Common credential field names are
+masked, but inline secrets, expanded YAML secrets, templates, arbitrary variable
+names and historical payloads can still contain sensitive data. These tools are
+not a general secret scrubber. No generic file access or execution debugging
+commands are exposed. Any authenticated administrator using this MCP server can
+read approved diagnostics; the allowlist is not a per-client authorization list.
+
+Unit tests: `pytest -q tests/test_diagnostics.py` in a HA development environment.
+Before relying on diagnostics, check that an approved automation returns YAML
+and traces, that an unapproved entity is denied, and that a non-admin connection
+is denied. Runtime verification is required against the installed HA version.
