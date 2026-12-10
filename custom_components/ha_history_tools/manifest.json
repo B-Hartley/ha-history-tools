@@ -1,7 +1,7 @@
 {
   "domain": "ha_history_tools",
   "name": "HA History Tools",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "documentation": "https://github.com/B-Hartley/ha-history-tools",
   "issue_tracker": "https://github.com/B-Hartley/ha-history-tools/issues",
   "codeowners": [
