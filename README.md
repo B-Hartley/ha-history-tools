@@ -138,3 +138,12 @@ Live testing is required before production installation. Check administrator acc
 ### MCP response compatibility (0.3.1)
 
 Inspection responses now place paged text under result.configuration_text, with offset, next_offset and other metadata alongside it. The top-level content key is avoided because some MCP client adapters interpret it as a transport envelope and discard the payload. No authorization or file-access permissions have changed. This is a targeted compatibility fix; a live MCP round trip is required to confirm the diagnosis.
+
+
+### Expanded configuration discovery (0.4.0)
+
+The existing opt-in remains unchanged. The inspection tool now discovers YAML dashboards declared directly in configuration.yaml, reads their original files, and follows literal Home Assistant include tags recursively from known configuration roots. Directory includes are supported. YAML is composed without running constructors or resolving secrets. Unreferenced files outside the approved roots, sensitive filenames, symlinks, traversal, media and arbitrary storage remain blocked.
+
+Inventory results no longer stop at 1,000 files. Follow next_offset to obtain every text page; file_count and discovery_failure_count (reported as failure_count for inventory) identify coverage. Dependency scans now work in bounded batches (up to 200 files or approximately 16 MB each), with next_offset representing a file index rather than a character index. Continue until null, aggregate hits and check skipped and discovery_failure_count. Configuration is scanned before integration source code. Search results are literal matches, not a complete semantic graph. Files changing between requests may change pagination.
+
+YAML dashboards defined indirectly through an include in the lovelace section are not yet discovered as named dashboards, though their referenced files may be discoverable. Parent-directory includes are intentionally denied. Configuration validation, public-file metadata and registry-based replacement ranking are separate future work. No write access has been added.
