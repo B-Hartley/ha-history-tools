@@ -35,3 +35,15 @@ def test_dashboard(tmp_path):
 
 def test_scrub():
     assert "secretvalue" not in scrub("password: secretvalue")
+
+
+def test_mcp_response_envelope(tmp_path):
+    from custom_components.ha_history_tools.inspection import inspection_response
+    (tmp_path / "configuration.yaml").write_text("entity: light.test")
+    raw = inspect(tmp_path, "read_file", "configuration.yaml", 0)
+    response = inspection_response(raw)
+    assert "content" not in response
+    assert response["result"]["configuration_text"] == "entity: light.test"
+    assert response["result"]["next_offset"] is None
+    assert response["result"]["path"] == "configuration.yaml"
+    assert "content" in raw
