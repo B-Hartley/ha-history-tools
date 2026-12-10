@@ -157,8 +157,15 @@ def inspect(root, operation, path, offset):
     return {"format": "json", **page(scrub(json.dumps(redact(value), indent=2, ensure_ascii=False)), offset)}
 
 
+def inspection_response(result):
+    """Avoid the MCP transport's reserved top-level content field."""
+    payload = dict(result)
+    payload["configuration_text"] = payload.pop("content")
+    return {"result": payload}
+
+
 async def read_inspection(hass, context, operation, path="", offset=0):
     await authorize(hass, context)
     result = await hass.async_add_executor_job(inspect, hass.config.config_dir, operation, path, offset)
     await authorize(hass, context)
-    return result
+    return inspection_response(result)

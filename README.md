@@ -133,3 +133,8 @@ Preserve any existing diagnostic_entities list. Restart and reconnect an authent
 This reads persisted dashboard storage, approved YAML and custom component source files. Unsaved changes, generated dashboards, arbitrary include directories and runtime integration internals are not covered. Dependency searches are bounded and literal, not a complete dependency graph. No files are written or commands executed. Secret filenames, arbitrary storage records, traversal and symlinks are blocked. Credential masking is best effort only: approved files may still contain sensitive values in arbitrary strings, URLs or code. Enable only for trusted administrator clients. All administrators using the MCP server can access the approved file categories when enabled.
 
 Live testing is required before production installation. Check administrator access, non-admin denial, disabled opt-in denial, storage and YAML dashboards, and redaction against representative local configuration. Configuration validation is not included in this release.
+
+
+### MCP response compatibility (0.3.1)
+
+Inspection responses now place paged text under result.configuration_text, with offset, next_offset and other metadata alongside it. The top-level content key is avoided because some MCP client adapters interpret it as a transport envelope and discard the payload. No authorization or file-access permissions have changed. This is a targeted compatibility fix; a live MCP round trip is required to confirm the diagnosis.
