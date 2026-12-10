@@ -117,3 +117,19 @@ Unit tests: `pytest -q tests/test_diagnostics.py` in a HA development environmen
 Before relying on diagnostics, check that an approved automation returns YAML
 and traces, that an unapproved entity is denied, and that a non-admin connection
 is denied. Runtime verification is required against the installed HA version.
+
+
+## Configuration inspection (0.3.0)
+
+Explicitly opt in using:
+
+```yaml
+ha_history_tools:
+  diagnostic_inspection: true
+```
+
+Preserve any existing diagnostic_entities list. Restart and reconnect an authenticated administrator MCP client. Use ha_history_tools__inspect_configuration with operation list_files, list_dashboards, dashboard_resources, dashboard (path is dashboard ID), read_file (path is listed file), or dependencies (path is entity ID). Follow next_offset for long results.
+
+This reads persisted dashboard storage, approved YAML and custom component source files. Unsaved changes, generated dashboards, arbitrary include directories and runtime integration internals are not covered. Dependency searches are bounded and literal, not a complete dependency graph. No files are written or commands executed. Secret filenames, arbitrary storage records, traversal and symlinks are blocked. Credential masking is best effort only: approved files may still contain sensitive values in arbitrary strings, URLs or code. Enable only for trusted administrator clients. All administrators using the MCP server can access the approved file categories when enabled.
+
+Live testing is required before production installation. Check administrator access, non-admin denial, disabled opt-in denial, storage and YAML dashboards, and redaction against representative local configuration. Configuration validation is not included in this release.
