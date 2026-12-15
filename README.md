@@ -7,7 +7,7 @@ Read-only Home Assistant Recorder history via the **built-in Assist / MCP Server
 1. Open **Settings → Marketplace** and choose **Add from link**.
 2. Enter `https://github.com/B-Hartley/ha-history-tools` and connect GitHub if prompted.
 3. Choose **Integration** if asked, then install **HA History Tools**.
-4. Add `ha_history_tools:` to `configuration.yaml` (or use the opt-in diagnostics configuration below).
+4. Add `ha_history_tools:` to `configuration.yaml` (or use the opt-in configuration inspection below).
 5. Check configuration, restart Home Assistant and refresh/reconnect your MCP client.
 
 Future updates are offered under **Settings → Updates**. This is a custom repository, not a listing in the public Marketplace catalog. Until a GitHub release is published, the Marketplace installs the latest default-branch commit.
@@ -35,6 +35,10 @@ There is **no Settings -> Devices & services configuration flow**. The `ha_histo
 
 Recorder must be running and recording the requested sensors. Its own retention and exclusions still apply. Sensor data cannot establish who moved or prove an absence of movement.
 
+- **Get home context**: read the Home Start Here summary and linked exposed entities in one call.
+- **Inspect configuration** (MCP administrator, explicit local opt-in): inspect approved YAML, source files and dashboards.
+- **Get entity details**: retained for non-MCP Assist clients only. For MCP, use Spook's current-state tools.
+
 ## Security requirements
 
 The tools use the **live Assist exposure list** associated with the actual requesting assistant, via `llm_context.assistant`. This is checked against Home Assistant's `async_should_expose` before and after querying. If no requesting assistant is identified, the tool is unavailable. A denied entity causes the entire explicit history request to fail. Activity searches only consider exposed entities. The uploaded text whitelist is **never read in production**.
@@ -50,7 +54,7 @@ The tools use the **live Assist exposure list** associated with the actual reque
 
 ## Status
 
-The history tools have been used on a live installation; the new diagnostics still require live validation. If it fails to load or tools are absent, open an issue or share the Home Assistant logs. Do not use as a security enforcement mechanism until the unexposed-entity and revocation tests pass.
+The history tools have been used on a live installation; configuration inspection and tool consolidation should be checked after upgrading. If it fails to load or tools are absent, open an issue or share the Home Assistant logs. Do not use as a security enforcement mechanism until the unexposed-entity and revocation tests pass.
 
 Logbook and statistics tools are not included in this first build.
 
@@ -64,60 +68,25 @@ Regression cases are in `tests/test_activity_filter.py` (run with `pytest -q tes
 
 Call `ha_history_tools__get_home_context` with `{}` as the first call when you want an overview of the house. It reads `sensor.home_start_here` plus up to nine linked semantic summaries in a single MCP request. It follows only defined summary pointer attributes and includes only entities currently exposed to the requesting Assist assistant. Context is deliberately bounded; large attributes may be omitted. The tool reports which linked summary keys are inaccessible.
 
-The companion `ha_history_tools__get_entity_details` tool accepts `{"entity_ids":["sensor.home_start_here","sensor.home_live_summary"]}` to inspect specific exposed entities and all attributes within size limits.
+For ordinary Assist clients, `ha_history_tools__get_entity_details` can inspect specific exposed entities and bounded attributes. It is no longer registered for MCP; use `spook__get_states` or `spook__describe` on a connection that exposes Spook. Those tools have different access rules.
 
 Neither tool writes to Home Assistant. Both use live exposure checks. The one-call overview is a **current-state snapshot**, not a replacement for `GetEntityHistory`, `GetRecentActivity` or the separate Frigate camera connector. This build still needs a live installation check following restart.
 
 
-## Automation and script diagnostics (0.2.0)
+## MCP tool consolidation (0.5.0)
 
-These additional read-only MCP tools are opt-in and require an active Home Assistant
-administrator account. They use the loaded configuration and the same retained
-trace data as the Home Assistant automation editor (not an arbitrary file reader).
-The existing history tools retain their normal Assist exposure checks.
+Four redundant tools are no longer exposed by this component on MCP:
 
-In `configuration.yaml`, replace the empty `ha_history_tools:` entry with, for example:
+| Retired MCP tool | Replacement on an administrator connection |
+| --- | --- |
+| `ha_history_tools__get_entity_details` | `spook__get_states`, `spook__describe` |
+| `ha_history_tools__get_automation_yaml` | `automation__get_config`, `script__get_config`; approved source YAML via configuration inspection |
+| `ha_history_tools__list_automation_traces` | `trace__list_traces` or `spook__automation_runs` |
+| `ha_history_tools__get_automation_trace` | `trace__get_trace` |
 
-```yaml
-ha_history_tools:
-  diagnostic_entities:
-    - automation.example_scheduler
-    - script.example_script
-```
+The native tools are not exact wire-format or permission equivalents. In particular, trace responses may differ in detail and pagination. This version assumes these replacement tools are already enabled on the administrator MCP connection. It does not expose or grant new access to any entity, and does not change the exposure checks on the retained history and context tools. The restricted entity-details tool remains available to non-MCP Assist clients.
 
-Add exact automation/script entity IDs as needed; no wildcards. An empty or
-absent list denies all diagnostics. Changes to this local list require a restart.
-Copy the complete updated integration folder, check configuration, restart and
-refresh/reconnect the MCP connection using an administrator account. Diagnostic
-approval is independent of normal Assist exposure so that read-only inspection
-does not require exposing an automation as an executable Assist device.
-
-- `ha_history_tools__get_automation_yaml`: `{"entity_id":"automation.example_scheduler"}`.
-  Returns the loaded raw configuration rendered as YAML, not exact source-file formatting/comments.
-- `ha_history_tools__list_automation_traces`: same entity ID, optional `limit` (1–20).
-  Returns retained run IDs and timestamps, newest first.
-- `ha_history_tools__get_automation_trace`: same entity ID, optional `run_id` (latest by default).
-  Returns execution details as JSON text. Follow `next_offset` for long results;
-  specify the returned run ID for subsequent pages.
-
-Trace retention is controlled by HA (for example `trace: {stored_traces: 20}`
-on an automation). Traces are not created retroactively and automation trace
-storage needs a stable automation ID. Some traces may be unavailable after
-restart. The integration does not change retention or trigger/modify automations.
-
-**Security:** only approve entities whose configuration and trace contents you
-are comfortable sharing with your MCP client. Common credential field names are
-masked, but inline secrets, expanded YAML secrets, templates, arbitrary variable
-names and historical payloads can still contain sensitive data. These tools are
-not a general secret scrubber. No generic file access or execution debugging
-commands are exposed. Any authenticated administrator using this MCP server can
-read approved diagnostics; the allowlist is not a per-client authorization list.
-
-Unit tests: `pytest -q tests/test_diagnostics.py` in a HA development environment.
-Before relying on diagnostics, check that an approved automation returns YAML
-and traces, that an unapproved entity is denied, and that a non-admin connection
-is denied. Runtime verification is required against the installed HA version.
-
+The old `diagnostic_entities` YAML option is now ignored with a warning and can be deleted. Existing configurations continue to load. Keep `diagnostic_inspection: true` if you use file inspection. The old custom automation/trace readers and their integration dependencies have been removed. Upgrade the complete integration folder, check configuration, restart Home Assistant and refresh the MCP connection. Expect four tools from this component rather than eight.
 
 ## Configuration inspection (0.3.0)
 
@@ -128,7 +97,7 @@ ha_history_tools:
   diagnostic_inspection: true
 ```
 
-Preserve any existing diagnostic_entities list. Restart and reconnect an authenticated administrator MCP client. Use ha_history_tools__inspect_configuration with operation list_files, list_dashboards, dashboard_resources, dashboard (path is dashboard ID), read_file (path is listed file), or dependencies (path is entity ID). Follow next_offset for long results.
+Remove any obsolete diagnostic_entities list. Restart and reconnect an authenticated administrator MCP client. Use ha_history_tools__inspect_configuration with operation list_files, list_dashboards, dashboard_resources, dashboard (path is dashboard ID), read_file (path is listed file), or dependencies (path is entity ID). Follow next_offset for long results.
 
 This reads persisted dashboard storage, approved YAML and custom component source files. Unsaved changes, generated dashboards, arbitrary include directories and runtime integration internals are not covered. Dependency searches are bounded and literal, not a complete dependency graph. No files are written or commands executed. Secret filenames, arbitrary storage records, traversal and symlinks are blocked. Credential masking is best effort only: approved files may still contain sensitive values in arbitrary strings, URLs or code. Enable only for trusted administrator clients. All administrators using the MCP server can access the approved file categories when enabled.
 
