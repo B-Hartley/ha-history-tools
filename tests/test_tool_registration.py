@@ -32,3 +32,14 @@ def test_other_api_or_missing_assistant():
     assert async_get_tools(None, context, LLM_API_ASSIST) is None
     context.assistant = "conversation"
     assert async_get_tools(None, context, "other") is None
+
+
+def test_opt_in_editor_mcp_only():
+    from custom_components.ha_history_tools.editing import FILES
+
+    hass = SimpleNamespace(data={FILES: {"packages/example.yaml"}})
+    context = SimpleNamespace(assistant="conversation", platform="mcp_server")
+    name = "ha_history_tools__edit_yaml"
+    assert name in {t.name for t in async_get_tools(hass, context, LLM_API_ASSIST).tools}
+    context.platform = "conversation"
+    assert name not in {t.name for t in async_get_tools(hass, context, LLM_API_ASSIST).tools}

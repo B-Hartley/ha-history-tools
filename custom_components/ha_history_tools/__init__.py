@@ -6,6 +6,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
+from .editing import FILES, editable_files
 from .inspection import SETTINGS_KEY
 
 _LOGGER = logging.getLogger(__name__)
@@ -24,8 +25,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         inspection = settings.get("diagnostic_inspection", False)
         if not isinstance(inspection, bool):
             raise ValueError("diagnostic_inspection must be boolean")
+        files = editable_files(settings.get("editable_yaml", []))
+        if files and not inspection:
+            raise ValueError("Inspection required")
+        hass.data[FILES] = files
         hass.data[SETTINGS_KEY] = inspection
     except (ValueError, AttributeError):
-        _LOGGER.error("Invalid ha_history_tools configuration; diagnostic_inspection must be boolean")
+        _LOGGER.error("Invalid ha_history_tools configuration; check diagnostic_inspection and editable_yaml")
         return False
     return True

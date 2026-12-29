@@ -115,4 +115,46 @@ The existing opt-in remains unchanged. The inspection tool now discovers YAML da
 
 Inventory results no longer stop at 1,000 files. Follow next_offset to obtain every text page; file_count and discovery_failure_count (reported as failure_count for inventory) identify coverage. Dependency scans now work in bounded batches (up to 200 files or approximately 16 MB each), with next_offset representing a file index rather than a character index. Continue until null, aggregate hits and check skipped and discovery_failure_count. Configuration is scanned before integration source code. Search results are literal matches, not a complete semantic graph. Files changing between requests may change pagination.
 
-YAML dashboards defined indirectly through an include in the lovelace section are not yet discovered as named dashboards, though their referenced files may be discoverable. Parent-directory includes are intentionally denied. Configuration validation, public-file metadata and registry-based replacement ranking are separate future work. No write access has been added.
+YAML dashboards defined indirectly through an include in the lovelace section are not yet discovered as named dashboards, though their referenced files may be discoverable. Parent-directory includes are intentionally denied. Configuration validation, public-file metadata and registry-based replacement ranking are separate future work. Inspection remains read-only.
+
+## Optional YAML editing with Spook 6.2
+
+Disabled by default. The editor uses private Python APIs from
+[Spook's VS Code backend](https://github.com/frenck/spook/blob/v6.2.0/custom_components/spook/ectoplasms/spook/websocket/editor/folder/folder_write.py).
+Install and load Spook 6.2.0 on Home Assistant 2026.12.1 or later first.
+Backend changes can break editing. There is no standalone write fallback.
+
+Back up your configuration. Grant only trusted MCP administrators access.
+A package can define automations and actions, so granting edits can affect
+the whole home. The preview ticket is a sequencing check, not human approval.
+Merge exact existing file names into the existing configuration, for example
+
+```yaml
+ha_history_tools:
+  diagnostic_inspection: true
+  editable_yaml:
+    - packages/example.yaml
+    - ui-example.yaml
+```
+
+Check configuration, restart and refresh MCP. Paths must be relative YAML
+files under packages/, dashboards/, lovelace/ or root ui-*.yaml. No globs,
+linked files, creation, deletion or managed automation files. Remove
+editable_yaml and restart to disable writes.
+
+1. Read the file with inspect_configuration. Never use masked text as source.
+2. Call ha_history_tools__edit_yaml with operation preview, path, old and new.
+   Use one unique literal match, up to 24,000 characters per argument. The
+   response includes the starting line, file hashes and a ten-minute preview
+   ticket. A new preview replaces the previous one for that administrator/file.
+3. After reviewing the proposed replacement, use operation apply, path and
+   ticket (the preview value). Spook checks for intervening changes and
+   swaps in the draft. No reload or restart is performed.
+4. Check Home Assistant configuration before reloading. Preview checks YAML
+   syntax and root shape only. For rollback use operation undo, path and
+   ticket (the undo value returned by apply). One previous version per
+   administrator/file lives in RAM until another apply or restart. Undo
+   refuses changed files. Keep independent backups.
+
+The optional filesystem tests in tests/test_editing.py require Spook
+installed alongside this component to exercise the real draft writer.
