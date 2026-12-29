@@ -127,18 +127,24 @@ Backend changes can break editing. There is no standalone write fallback.
 Back up your configuration. Grant only trusted MCP administrators access.
 A package can define automations and actions, so granting edits can affect
 the whole home. The preview ticket is a sequencing check, not human approval.
-Merge exact existing file names into the existing configuration, for example
+Merge existing file names or the following patterns into the existing configuration, for example
 
 ```yaml
 ha_history_tools:
   diagnostic_inspection: true
   editable_yaml:
-    - packages/example.yaml
-    - ui-example.yaml
+    - "packages/**/*.yaml"
+    - "dashboards/**/*.yaml"
+    - "ui-*.yaml"
 ```
 
 Check configuration, restart and refresh MCP. Paths must be relative YAML
-files under packages/, dashboards/, lovelace/ or root ui-*.yaml. No globs,
+files under packages/, dashboards/, lovelace/ or root ui-*.yaml. The three patterns above are the only supported wildcards. Directory
+patterns include files directly in the named directory and any depth below
+it, including future files. The ui- pattern only matches root files.
+Wildcard rules exclude ha_history.yaml so the package controlling access
+stays outside the recursive grant. Exact filenames still work alongside
+patterns, including .yml files. No
 linked files, creation, deletion or managed automation files. Remove
 editable_yaml and restart to disable writes.
 
