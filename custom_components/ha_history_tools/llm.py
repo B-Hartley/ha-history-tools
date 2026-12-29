@@ -18,6 +18,7 @@ from homeassistant.helpers.llm import (
 )
 
 from .const import DOMAIN
+from .editing import FILES, async_edit
 from .details import read_entity_details
 from .inspection import read_inspection
 from .home_context import read_home_context
@@ -191,6 +192,40 @@ class ConfigurationInspectionTool(Tool):
             return ToolResult(data={"error": "Configuration inspection unavailable"}, error=True)
 
 
+class EditYamlTool(Tool):
+    """Replace a unique span in one explicitly enabled file."""
+
+    name = "ha_history_tools__edit_yaml"
+    integration = DOMAIN
+    annotations = ToolAnnotations(
+        read_only=False, destructive=True, idempotent=False, open_world=False
+    )
+    description = (
+        "Admin only. Preview an exact YAML replacement with path, old and new. "
+        "Use the returned preview as ticket for apply, or the returned undo as "
+        "ticket for undo, with the same path. Only apply authorised edits. "
+        "Syntax check only. No reload. Undo expires on next save or restart."
+    )
+    parameters = probatio.Schema({
+        probatio.Required("operation"): probatio.In(["preview", "apply", "undo"]),
+        probatio.Required("path"): str,
+        probatio.Optional("old"): str,
+        probatio.Optional("new"): str,
+        probatio.Optional("ticket"): str,
+    })
+
+    async def async_call(self, hass, tool_input, llm_context):
+        try:
+            return ToolResult(data=await async_edit(hass, llm_context, **tool_input.tool_args))
+        except Exception as exc:
+            # Parser exceptions can include credential-bearing lines.
+            _LOGGER.warning("YAML editor failure (%s)", type(exc).__name__)
+            return ToolResult(data={"error": (
+                "Check admin access, editable_yaml, Spook 6.2 compatibility, unique "
+                "match, YAML syntax and ticket. Re-read the file before retrying."
+            )}, error=True)
+
+
 @callback
 def async_get_tools(
     hass: HomeAssistant, llm_context: LLMContext, api_id: str
@@ -203,6 +238,8 @@ def async_get_tools(
         # Native Home Assistant tools cover automation configuration and traces.
         # Spook provides current entity details on the MCP connection.
         tools.append(ConfigurationInspectionTool())
+        if hass is not None and hass.data.get(FILES):
+            tools.append(EditYamlTool())
     else:
         # Assist-only clients may not have the administrator/Spook toolsets.
         tools.append(EntityDetailsTool())
