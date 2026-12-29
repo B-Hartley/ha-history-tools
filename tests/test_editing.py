@@ -110,3 +110,33 @@ class Access(unittest.IsolatedAsyncioTestCase):
         hass.data[SETTINGS_KEY] = False
         with self.assertRaises(PermissionError):
             await async_edit(hass, ctx, "packages/x.yaml", operation="preview")
+
+
+class Wildcards(unittest.TestCase):
+    def test_depth_and_boundaries(self):
+        from custom_components.ha_history_tools.editing import allowed
+        paths = editable_files(["packages/**/*.yaml", "dashboards/**/*.yaml",
+                                "ui-*.yaml", "lovelace/explicit.yml"])
+        for path in ("packages/a.yaml", "packages/a/b.yaml",
+                     "packages/" + "area/" * 20 + "a.yaml",
+                     "dashboards/a.yaml", "dashboards/a/b/c.yaml",
+                     "ui-technical.yaml", "lovelace/explicit.yml"):
+            self.assertTrue(allowed(paths, path), path)
+        for path in ("packages/a.yml", "packages/a.py", "packages/../a.yaml",
+                     "packages/.hidden/a.yaml", "packages//a.yaml", "packages/token.yaml",
+                     "packages/systems/ha-history/ha_history.yaml", "packages/*.yaml",
+                     "packages/a\\b.yaml", "packages2/a.yaml", "/packages/a.yaml",
+                     "ui-test/sub.yaml", "lovelace/a.yaml", "configuration.yaml",
+                     "automations.yaml", "custom_components/a.yaml", ".storage/a.yaml"):
+            self.assertFalse(allowed(paths, path), path)
+
+    def test_independent_grants(self):
+        from custom_components.ha_history_tools.editing import allowed
+        for rule, path in (("packages/**/*.yaml", "dashboards/a.yaml"),
+                           ("ui-*.yaml", "packages/ui-a.yaml"),
+                           ("dashboards/**/*.yaml", "ui-a.yaml"),
+                           ("packages/a.yaml", "packages/sub/a.yaml")):
+            self.assertFalse(allowed(editable_files([rule]), path))
+        for rule in ("**/*.yaml", "packages/*.yaml", "ui-**.yaml", None, {}):
+            with self.assertRaises(ValueError):
+                editable_files([rule])

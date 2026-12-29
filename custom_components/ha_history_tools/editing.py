@@ -15,16 +15,41 @@ PENDING = "ha_history_tools_pending"
 UNDO = "ha_history_tools_undo"
 
 
+PATTERNS = frozenset({"packages/**/*.yaml", "dashboards/**/*.yaml", "ui-*.yaml"})
+
+
+def eligible(path):
+    """Validate the concrete target independently of any wildcard."""
+    return (
+        safe_yaml_path(path)
+        and not any(char in path for char in "*?[]")
+        and (path.startswith(("packages/", "dashboards/", "lovelace/"))
+             or ("/" not in path and path.startswith("ui-")))
+    )
+
+
 def editable_files(paths):
-    """Only exact package and dashboard YAML names, never managed files."""
+    """Accept explicit filenames and only the documented wildcard forms."""
     if not isinstance(paths, list) or any(
-        not safe_yaml_path(path) or not (
-            path.startswith(("packages/", "dashboards/", "lovelace/"))
-            or ("/" not in path and path.startswith("ui-"))
-        ) for path in paths
+        not isinstance(path, str) or (path not in PATTERNS and not eligible(path))
+        for path in paths
     ):
         raise ValueError("Invalid editable_yaml list")
     return frozenset(paths)
+
+
+def allowed(paths, path):
+    """Match zero or more directory levels without filesystem expansion."""
+    if not eligible(path):
+        return False
+    if path in paths:
+        return True
+    if not path.endswith(".yaml") or path.rsplit("/", 1)[-1] == "ha_history.yaml":
+        return False
+    if "/" not in path:
+        return "ui-*.yaml" in paths
+    root = path.split("/", 1)[0]
+    return root in ("packages", "dashboards") and f"{root}/**/*.yaml" in paths
 
 
 def spook_backend():
@@ -117,7 +142,7 @@ async def async_edit(hass, context, path, **args):
     def check():
         if (not user or not user.is_active or not user.is_admin or user.id != uid
                 or hass.data.get(SETTINGS_KEY) is not True
-                or path not in hass.data.get(FILES, ())
+                or not allowed(hass.data.get(FILES, ()), path)
                 or "spook" not in hass.config.components):
             raise PermissionError("Requires admin, enabled file and loaded Spook")
 
