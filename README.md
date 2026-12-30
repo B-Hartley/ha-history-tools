@@ -164,3 +164,32 @@ editable_yaml and restart to disable writes.
 
 The optional filesystem tests in tests/test_editing.py require Spook
 installed alongside this component to exercise the real draft writer.
+
+## Optional Hall Lite editor (0.6.0)
+
+Requires the same loaded Spook backend as the YAML editor. This separate
+permission defaults to off. It allows authenticated MCP administrators to
+read and change executable JavaScript on the Home Assistant origin. Only
+enable it for trusted administrators. A page edit can affect signed-in
+sessions. Never store secrets in this publicly served file.
+
+Merge these keys into the existing section, preserving other settings.
+
+```yaml
+ha_history_tools:
+  diagnostic_inspection: true
+  edit_hall_lite: true
+```
+
+Check configuration, restart Home Assistant and refresh the MCP connection.
+Remove the option and restart to disable the tool. No editable_yaml rule
+grants this capability. The file must already exist at www/hall-lite.html.
+
+Use ha_history_tools__hall_lite with operation read and follow next_offset
+until null. Restart the read if the SHA-256 changes between pages. For
+preview provide old and new (one unique match, up to 24,000 characters
+each). Review the proposed change before applying. Document boundary checks
+do not validate JavaScript or guarantee safety. Use operation apply with
+the preview as ticket within ten minutes. Verify the returned hash by
+reading again and refresh Hall Lite. Use operation undo with the returned
+undo ticket before another save or restart. No path argument is accepted.
