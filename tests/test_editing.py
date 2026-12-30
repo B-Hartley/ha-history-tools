@@ -88,6 +88,32 @@ class Editor(unittest.TestCase):
             self.preview()
 
 
+    def test_hall_lite(self):
+        from custom_components.ha_history_tools.editing import HALL_PATH
+
+        self.key = ("alice", HALL_PATH)
+        path = self.path.parent.parent / HALL_PATH
+        path.parent.mkdir()
+        html = "<!doctype html><html>Hall Lite 🎵" + "x" * 25000 + "</html>"
+        path.write_text(html)
+        first = self.call("read")
+        second = self.call("read", offset=first["next_offset"])
+        self.assertEqual(first["content"] + second["content"], html)
+        self.assertEqual(first["sha256"], second["sha256"])
+        with self.assertRaises(ValueError):
+            self.call(old="</html>", new="")
+        ticket = self.call(old="Hall Lite", new="New")["preview"]
+        self.assertEqual(path.read_text(), html)
+        result = self.call("apply", ticket=ticket)
+        self.assertEqual(path.read_text(), html.replace("Hall Lite", "New"))
+        self.call("undo", ticket=result["undo"])
+        self.assertEqual(path.read_text(), html)
+        ticket = self.call(old="Hall Lite", new="New")["preview"]
+        path.write_text(html + " ")
+        with self.assertRaises(ValueError):
+            self.call("apply", ticket=ticket)
+
+
 class Access(unittest.IsolatedAsyncioTestCase):
     async def test_access_before_loading_backend(self):
         from unittest.mock import AsyncMock
@@ -140,3 +166,33 @@ class Wildcards(unittest.TestCase):
         for rule in ("**/*.yaml", "packages/*.yaml", "ui-**.yaml", None, {}):
             with self.assertRaises(ValueError):
                 editable_files([rule])
+
+
+class HallAccess(unittest.IsolatedAsyncioTestCase):
+    async def test_independent_opt_in(self):
+        from unittest.mock import AsyncMock
+        from custom_components.ha_history_tools import async_setup
+        from custom_components.ha_history_tools.editing import (
+            HALL_ENABLED, HALL_PATH, async_edit, async_hall_lite,
+        )
+
+        user = SimpleNamespace(id="alice", is_active=True, is_admin=True)
+        ctx = SimpleNamespace(platform="mcp_server", context=SimpleNamespace(user_id="alice"))
+        hass = SimpleNamespace(data={}, config=SimpleNamespace(components={"spook"}),
+                               auth=SimpleNamespace(async_get_user=AsyncMock(return_value=user)))
+        settings = {"diagnostic_inspection": True, "editable_yaml": ["packages/**/*.yaml"]}
+        self.assertTrue(await async_setup(hass, {"ha_history_tools": settings}))
+        with self.assertRaises(PermissionError):
+            await async_hall_lite(hass, ctx, "read")
+        with self.assertRaises(ValueError):
+            editable_files([HALL_PATH])
+        settings["edit_hall_lite"] = True
+        self.assertTrue(await async_setup(hass, {"ha_history_tools": settings}))
+        self.assertIs(hass.data[HALL_ENABLED], True)
+        with self.assertRaises(PermissionError):
+            await async_edit(hass, ctx, HALL_PATH, operation="preview")
+        with self.assertRaises(TypeError):
+            await async_hall_lite(hass, ctx, "read", path="www/other.html")
+        user.is_admin = False
+        with self.assertRaises(PermissionError):
+            await async_hall_lite(hass, ctx, "read")

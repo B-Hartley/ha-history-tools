@@ -8,8 +8,11 @@ import time
 from types import SimpleNamespace
 import uuid
 
+from .diagnostics import page
 from .inspection import MAX_BYTES, SETTINGS_KEY, authorize, safe_yaml_path, yaml_nodes
 
+HALL_ENABLED = "ha_history_tools_edit_hall_lite"
+HALL_PATH = "www/hall-lite.html"
 FILES = "ha_history_tools_editable_yaml"
 PENDING = "ha_history_tools_pending"
 UNDO = "ha_history_tools_undo"
@@ -92,9 +95,16 @@ def publish(api, folder, path, data, marker, check):
         draft.drop()
 
 
-def edit(api, folder, cache, key, check, operation, old="", new="", ticket=""):
+def edit(api, folder, cache, key, check, operation, old="", new="", ticket="", offset=0):
     path = key[1]
     before, marker = current(api, folder, path)
+    if path == HALL_PATH and operation == "read":
+        if old or new or ticket:
+            raise ValueError("Read takes only an offset")
+        check()
+        return {"sha256": sha256(before).hexdigest(), **page(before.decode(), offset)}
+    if offset:
+        raise ValueError("Offset is for reads only")
     if operation == "preview":
         text = before.decode("utf-8")
         if not old or old == new or max(len(old), len(new)) > 24000:
@@ -105,9 +115,16 @@ def edit(api, folder, cache, key, check, operation, old="", new="", ticket=""):
         after = text.replace(old, new, 1).encode()
         if len(after) > MAX_BYTES:
             raise ValueError("Result too large")
-        nodes = yaml_nodes(after.decode())
-        if len(nodes) != 1 or nodes[0].id not in ("mapping", "sequence"):
-            raise ValueError("Expected one YAML mapping or sequence")
+        if path == HALL_PATH:
+            # Catch truncated documents. This is not a JS validator or sandbox.
+            html = after.decode().strip().lower()
+            if ("\x00" in html or not html.startswith("<!doctype html>")
+                    or not html.endswith("</html>")):
+                raise ValueError("Expected a complete Hall Lite document")
+        else:
+            nodes = yaml_nodes(after.decode())
+            if len(nodes) != 1 or nodes[0].id not in ("mapping", "sequence"):
+                raise ValueError("Expected one YAML mapping or sequence")
         ticket = uuid.uuid4().hex
         check()
         cache[PENDING][key] = (ticket, marker, after, time.monotonic() + 600)
@@ -135,14 +152,29 @@ def edit(api, folder, cache, key, check, operation, old="", new="", ticket=""):
 
 
 async def async_edit(hass, context, path, **args):
+    if path == HALL_PATH:
+        raise PermissionError("Use the dedicated Hall Lite tool")
+    return await _run(hass, context, path, args)
+
+
+async def async_hall_lite(hass, context, operation, old="", new="", ticket="", offset=0):
+    """No caller-supplied file name or directory."""
+    return await _run(hass, context, HALL_PATH, {
+        "operation": operation, "old": old, "new": new, "ticket": ticket, "offset": offset,
+    })
+
+
+async def _run(hass, context, path, args):
     await authorize(hass, context)
     uid = context.context.user_id
     user = await hass.auth.async_get_user(uid)
 
     def check():
+        enabled = (hass.data.get(HALL_ENABLED) is True if path == HALL_PATH
+                   else allowed(hass.data.get(FILES, ()), path))
         if (not user or not user.is_active or not user.is_admin or user.id != uid
                 or hass.data.get(SETTINGS_KEY) is not True
-                or not allowed(hass.data.get(FILES, ()), path)
+                or not enabled
                 or "spook" not in hass.config.components):
             raise PermissionError("Requires admin, enabled file and loaded Spook")
 
